@@ -1,0 +1,2710 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rider Recruit Management Cockpit & Config Console (Task 4/5 - Contract v1)",
+    "description": "Task 4/5 of Rider Recruit Agent Platform: Aggregate-only Zero-PII Management Cockpit (7 core KPIs, 5 filterable panels, >=10k synthetic events, watermarked CSV/Excel export) and Dual-Approval Config Console (5 domains, diff, one-click rollback, Task 1 JSON contract export).",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Healthz",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Healthz Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/dev-token": {
+      "post": {
+        "tags": [
+          "auth-dev"
+        ],
+        "summary": "Issue Dev Persona Token",
+        "description": "Dev-only HS256 JWT issuer for interactive PC UI persona switching (HARD-DISABLED in production).",
+        "operationId": "issue_dev_persona_token_api_v1_auth_dev_token_post",
+        "parameters": [
+          {
+            "name": "persona",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(ops_admin|cfg_editor_1|cfg_reviewer_2|data_analyst)$",
+              "default": "ops_admin",
+              "title": "Persona"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Issue Dev Persona Token Api V1 Auth Dev Token Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cockpit/filters": {
+      "get": {
+        "tags": [
+          "cockpit"
+        ],
+        "summary": "Cockpit Filters",
+        "operationId": "cockpit_filters_api_v1_cockpit_filters_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterOptionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cockpit/overview": {
+      "get": {
+        "tags": [
+          "cockpit"
+        ],
+        "summary": "Cockpit Overview",
+        "operationId": "cockpit_overview_api_v1_cockpit_overview_get",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "name": "station_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CockpitOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cockpit/seed-events": {
+      "post": {
+        "tags": [
+          "cockpit"
+        ],
+        "summary": "Seed Events Endpoint",
+        "operationId": "seed_events_endpoint_api_v1_cockpit_seed_events_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Seed Events Endpoint Api V1 Cockpit Seed Events Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cockpit/export": {
+      "post": {
+        "tags": [
+          "cockpit"
+        ],
+        "summary": "Export Report",
+        "operationId": "export_report_api_v1_cockpit_export_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cockpit/exports": {
+      "get": {
+        "tags": [
+          "cockpit"
+        ],
+        "summary": "Get Export Audits",
+        "operationId": "get_export_audits_api_v1_cockpit_exports_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExportAuditResponse"
+                  },
+                  "title": "Response Get Export Audits Api V1 Cockpit Exports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/current": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Current Config",
+        "operationId": "get_current_config_api_v1_config_current_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/versions": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Config Versions",
+        "operationId": "get_config_versions_api_v1_config_versions_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigVersionSummary"
+                  },
+                  "title": "Response Get Config Versions Api V1 Config Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/versions/{version_no}": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Config Version By No",
+        "operationId": "get_config_version_by_no_api_v1_config_versions__version_no__get",
+        "parameters": [
+          {
+            "name": "version_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version No"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/diff": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Config Diff",
+        "operationId": "get_config_diff_api_v1_config_diff_get",
+        "parameters": [
+          {
+            "name": "from_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "From Version"
+            }
+          },
+          {
+            "name": "to_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "To Version"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Config Diff Api V1 Config Diff Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/drafts": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Get Drafts",
+        "operationId": "get_drafts_api_v1_config_drafts_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigDraftResponse"
+                  },
+                  "title": "Response Get Drafts Api V1 Config Drafts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Create Config Draft",
+        "operationId": "create_config_draft_api_v1_config_drafts_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDraftResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/drafts/{draft_id}/submit": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Submit Config Draft",
+        "operationId": "submit_config_draft_api_v1_config_drafts__draft_id__submit_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDraftResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/drafts/{draft_id}/approve": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Approve Config Draft",
+        "operationId": "approve_config_draft_api_v1_config_drafts__draft_id__approve_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Approve Config Draft Api V1 Config Drafts  Draft Id  Approve Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/drafts/{draft_id}/reject": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Reject Config Draft",
+        "operationId": "reject_config_draft_api_v1_config_drafts__draft_id__reject_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigDraftResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/versions/{version_no}/rollback": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Rollback Config Version",
+        "operationId": "rollback_config_version_api_v1_config_versions__version_no__rollback_post",
+        "parameters": [
+          {
+            "name": "version_no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version No"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigVersionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config/task1-export": {
+      "get": {
+        "tags": [
+          "config-contract"
+        ],
+        "summary": "Export Config For Task1",
+        "description": "Contract v1 export for Task 1 Agent Engine (marks llm_visible=false fields as FORBID_SEND_TO_LLM).",
+        "operationId": "export_config_for_task1_api_v1_config_task1_export_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task1ConfigExportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/outbox": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "List Outbox",
+        "operationId": "list_outbox_api_v1_events_outbox_get",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutboxEventResponse"
+                  },
+                  "title": "Response List Outbox Api V1 Events Outbox Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/tokenize": {
+      "post": {
+        "tags": [
+          "vault-mock"
+        ],
+        "summary": "Vault Tokenize",
+        "operationId": "vault_tokenize_api_v1_vault_tokenize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultTokenizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultTokenizeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vault/detokenize": {
+      "post": {
+        "tags": [
+          "vault-mock"
+        ],
+        "summary": "Vault Detokenize",
+        "operationId": "vault_detokenize_api_v1_vault_detokenize_post",
+        "parameters": [
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultDetokenizeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultDetokenizeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChannelMetric": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "leads": {
+            "type": "integer",
+            "title": "Leads"
+          },
+          "ai_replied": {
+            "type": "integer",
+            "title": "Ai Replied"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "booked": {
+            "type": "integer",
+            "title": "Booked"
+          },
+          "interviewed": {
+            "type": "integer",
+            "title": "Interviewed"
+          },
+          "hired": {
+            "type": "integer",
+            "title": "Hired"
+          },
+          "completion_rate": {
+            "type": "number",
+            "title": "Completion Rate"
+          },
+          "booking_show_rate": {
+            "type": "number",
+            "title": "Booking Show Rate"
+          },
+          "hired_rate": {
+            "type": "number",
+            "title": "Hired Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "leads",
+          "ai_replied",
+          "completed",
+          "booked",
+          "interviewed",
+          "hired",
+          "completion_rate",
+          "booking_show_rate",
+          "hired_rate"
+        ],
+        "title": "ChannelMetric"
+      },
+      "CockpitOverviewResponse": {
+        "properties": {
+          "filters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Filters"
+          },
+          "total_events_matched": {
+            "type": "integer",
+            "title": "Total Events Matched"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/KPISummary"
+          },
+          "funnel": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelStage"
+            },
+            "type": "array",
+            "title": "Funnel"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelMetric"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "stations_gap": {
+            "items": {
+              "$ref": "#/components/schemas/StationQuotaGap"
+            },
+            "type": "array",
+            "title": "Stations Gap"
+          },
+          "concurrency": {
+            "items": {
+              "$ref": "#/components/schemas/ConcurrencyPoint"
+            },
+            "type": "array",
+            "title": "Concurrency"
+          },
+          "qa_summary": {
+            "$ref": "#/components/schemas/QASummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filters",
+          "total_events_matched",
+          "kpis",
+          "funnel",
+          "channels",
+          "stations_gap",
+          "concurrency",
+          "qa_summary"
+        ],
+        "title": "CockpitOverviewResponse"
+      },
+      "CollectionFieldConfig": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": true
+          },
+          "sensitivity_level": {
+            "type": "string",
+            "enum": [
+              "L1",
+              "L2",
+              "L3"
+            ],
+            "title": "Sensitivity Level",
+            "default": "L2"
+          },
+          "llm_visible": {
+            "type": "boolean",
+            "title": "Llm Visible",
+            "default": true
+          },
+          "retention_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 7.0,
+            "title": "Retention Days",
+            "default": 365
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "CollectionFieldConfig"
+      },
+      "ConcurrencyPoint": {
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "title": "Bucket"
+          },
+          "peak_concurrent_sessions": {
+            "type": "integer",
+            "title": "Peak Concurrent Sessions"
+          },
+          "avg_concurrent_sessions": {
+            "type": "number",
+            "title": "Avg Concurrent Sessions"
+          },
+          "design_capacity": {
+            "type": "integer",
+            "title": "Design Capacity"
+          },
+          "utilization_pct": {
+            "type": "number",
+            "title": "Utilization Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bucket",
+          "peak_concurrent_sessions",
+          "avg_concurrent_sessions",
+          "design_capacity",
+          "utilization_pct"
+        ],
+        "title": "ConcurrencyPoint"
+      },
+      "ConfigBundle": {
+        "properties": {
+          "collection_fields": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionFieldConfig"
+            },
+            "type": "array",
+            "title": "Collection Fields"
+          },
+          "flow_nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FlowNodeConfig"
+            },
+            "type": "array",
+            "title": "Flow Nodes"
+          },
+          "policy_docs": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyDocConfig"
+            },
+            "type": "array",
+            "title": "Policy Docs"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationConfig"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "staff_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/StaffAccountConfig"
+            },
+            "type": "array",
+            "title": "Staff Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection_fields",
+          "flow_nodes",
+          "policy_docs",
+          "stations",
+          "staff_accounts"
+        ],
+        "title": "ConfigBundle"
+      },
+      "ConfigDraftResponse": {
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "title": "Draft Id"
+          },
+          "base_version": {
+            "type": "integer",
+            "title": "Base Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_review",
+              "published",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
+          "review_comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Comment"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version"
+          },
+          "diff": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Diff"
+          },
+          "bundle": {
+            "$ref": "#/components/schemas/ConfigBundle"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft_id",
+          "base_version",
+          "status",
+          "summary",
+          "created_by",
+          "diff",
+          "bundle",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ConfigDraftResponse"
+      },
+      "ConfigVersionDetail": {
+        "properties": {
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "rollback_from_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollback From Version"
+          },
+          "published_at": {
+            "type": "string",
+            "title": "Published At"
+          },
+          "diff_count": {
+            "type": "integer",
+            "title": "Diff Count"
+          },
+          "diff": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Diff"
+          },
+          "bundle": {
+            "$ref": "#/components/schemas/ConfigBundle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_no",
+          "summary",
+          "created_by",
+          "approved_by",
+          "published_at",
+          "diff_count",
+          "diff",
+          "bundle"
+        ],
+        "title": "ConfigVersionDetail"
+      },
+      "ConfigVersionSummary": {
+        "properties": {
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By"
+          },
+          "rollback_from_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollback From Version"
+          },
+          "published_at": {
+            "type": "string",
+            "title": "Published At"
+          },
+          "diff_count": {
+            "type": "integer",
+            "title": "Diff Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_no",
+          "summary",
+          "created_by",
+          "approved_by",
+          "published_at",
+          "diff_count"
+        ],
+        "title": "ConfigVersionSummary"
+      },
+      "CreateDraftRequest": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Summary"
+          },
+          "bundle": {
+            "$ref": "#/components/schemas/ConfigBundle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "bundle"
+        ],
+        "title": "CreateDraftRequest"
+      },
+      "ExportAuditResponse": {
+        "properties": {
+          "export_id": {
+            "type": "string",
+            "title": "Export Id"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "title": "Format"
+          },
+          "filters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Filters"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "watermark_text": {
+            "type": "string",
+            "title": "Watermark Text"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "export_id",
+          "actor",
+          "format",
+          "filters",
+          "row_count",
+          "watermark_text",
+          "sha256",
+          "created_at"
+        ],
+        "title": "ExportAuditResponse"
+      },
+      "ExportRequest": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "title": "Format",
+            "default": "csv"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Id"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          }
+        },
+        "type": "object",
+        "title": "ExportRequest"
+      },
+      "FilterOptionsResponse": {
+        "properties": {
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "cities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cities"
+          },
+          "stations": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "min_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Date"
+          },
+          "max_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Date"
+          },
+          "total_events": {
+            "type": "integer",
+            "title": "Total Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channels",
+          "cities",
+          "stations",
+          "min_date",
+          "max_date",
+          "total_events"
+        ],
+        "title": "FilterOptionsResponse"
+      },
+      "FlowNodeConfig": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Node Id"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "order": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Order"
+          },
+          "branch_type": {
+            "type": "string",
+            "enum": [
+              "slot",
+              "policy",
+              "minor_termination",
+              "station_booking",
+              "handoff"
+            ],
+            "title": "Branch Type",
+            "default": "slot"
+          },
+          "stop_immediately": {
+            "type": "boolean",
+            "title": "Stop Immediately",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "label",
+          "order"
+        ],
+        "title": "FlowNodeConfig"
+      },
+      "FunnelStage": {
+        "properties": {
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "rate_from_leads": {
+            "type": "number",
+            "title": "Rate From Leads"
+          },
+          "step_conversion_rate": {
+            "type": "number",
+            "title": "Step Conversion Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "label",
+          "count",
+          "rate_from_leads",
+          "step_conversion_rate"
+        ],
+        "title": "FunnelStage"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "KPISummary": {
+        "properties": {
+          "leads_total": {
+            "type": "integer",
+            "title": "Leads Total"
+          },
+          "ai_replied_total": {
+            "type": "integer",
+            "title": "Ai Replied Total"
+          },
+          "ai_reception_rate": {
+            "type": "number",
+            "title": "Ai Reception Rate"
+          },
+          "completed_total": {
+            "type": "integer",
+            "title": "Completed Total"
+          },
+          "completion_rate": {
+            "type": "number",
+            "title": "Completion Rate"
+          },
+          "ai_first_reply_avg_ms": {
+            "type": "number",
+            "title": "Ai First Reply Avg Ms"
+          },
+          "ai_first_reply_p95_ms": {
+            "type": "number",
+            "title": "Ai First Reply P95 Ms"
+          },
+          "booked_total": {
+            "type": "integer",
+            "title": "Booked Total"
+          },
+          "interviewed_total": {
+            "type": "integer",
+            "title": "Interviewed Total"
+          },
+          "booking_show_rate": {
+            "type": "number",
+            "title": "Booking Show Rate"
+          },
+          "handoff_total": {
+            "type": "integer",
+            "title": "Handoff Total"
+          },
+          "handoff_rate": {
+            "type": "number",
+            "title": "Handoff Rate"
+          },
+          "hired_total": {
+            "type": "integer",
+            "title": "Hired Total"
+          },
+          "hired_rate": {
+            "type": "number",
+            "title": "Hired Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "leads_total",
+          "ai_replied_total",
+          "ai_reception_rate",
+          "completed_total",
+          "completion_rate",
+          "ai_first_reply_avg_ms",
+          "ai_first_reply_p95_ms",
+          "booked_total",
+          "interviewed_total",
+          "booking_show_rate",
+          "handoff_total",
+          "handoff_rate",
+          "hired_total",
+          "hired_rate"
+        ],
+        "title": "KPISummary"
+      },
+      "KnowledgeGapItem": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "miss_count": {
+            "type": "integer",
+            "title": "Miss Count"
+          },
+          "share_pct": {
+            "type": "number",
+            "title": "Share Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic",
+          "miss_count",
+          "share_pct"
+        ],
+        "title": "KnowledgeGapItem"
+      },
+      "OutboxEventResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "target_service": {
+            "type": "string",
+            "title": "Target Service"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "event_type",
+          "target_service",
+          "payload",
+          "signature",
+          "created_at"
+        ],
+        "title": "OutboxEventResponse"
+      },
+      "PolicyDocConfig": {
+        "properties": {
+          "doc_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Doc Id"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "City"
+          },
+          "doc_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Doc Name"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Version"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "csv"
+            ],
+            "title": "Format",
+            "default": "markdown"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "title": "Status",
+            "default": "published"
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "doc_id",
+          "city",
+          "doc_name",
+          "version",
+          "content"
+        ],
+        "title": "PolicyDocConfig"
+      },
+      "QASummary": {
+        "properties": {
+          "sampled_total": {
+            "type": "integer",
+            "title": "Sampled Total"
+          },
+          "violation_total": {
+            "type": "integer",
+            "title": "Violation Total"
+          },
+          "violation_rate": {
+            "type": "number",
+            "title": "Violation Rate"
+          },
+          "knowledge_gaps_top": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeGapItem"
+            },
+            "type": "array",
+            "title": "Knowledge Gaps Top"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sampled_total",
+          "violation_total",
+          "violation_rate",
+          "knowledge_gaps_top"
+        ],
+        "title": "QASummary"
+      },
+      "ReviewDecisionRequest": {
+        "properties": {
+          "comment": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Comment",
+            "default": "Verified and approved."
+          }
+        },
+        "type": "object",
+        "title": "ReviewDecisionRequest"
+      },
+      "SeedEventsRequest": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "maximum": 50000.0,
+            "minimum": 100.0,
+            "title": "Count",
+            "default": 12000
+          },
+          "reset": {
+            "type": "boolean",
+            "title": "Reset",
+            "default": true
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "default": 20261215
+          }
+        },
+        "type": "object",
+        "title": "SeedEventsRequest"
+      },
+      "StaffAccountConfig": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Username"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "ops_manager",
+              "config_editor",
+              "config_reviewer",
+              "analyst",
+              "auditor"
+            ],
+            "title": "Role"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "role",
+          "scopes"
+        ],
+        "title": "StaffAccountConfig"
+      },
+      "StationConfig": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "City"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lng": {
+            "type": "number",
+            "title": "Lng"
+          },
+          "open_quota": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Open Quota"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Address"
+          },
+          "virtual_phone": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 4,
+            "title": "Virtual Phone"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "city",
+          "name",
+          "lat",
+          "lng",
+          "open_quota",
+          "address",
+          "virtual_phone"
+        ],
+        "title": "StationConfig"
+      },
+      "StationQuotaGap": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "title": "Station Id"
+          },
+          "station_name": {
+            "type": "string",
+            "title": "Station Name"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          },
+          "open_quota": {
+            "type": "integer",
+            "title": "Open Quota"
+          },
+          "hired_count": {
+            "type": "integer",
+            "title": "Hired Count"
+          },
+          "booked_count": {
+            "type": "integer",
+            "title": "Booked Count"
+          },
+          "quota_gap": {
+            "type": "integer",
+            "title": "Quota Gap"
+          },
+          "fill_rate": {
+            "type": "number",
+            "title": "Fill Rate"
+          },
+          "urgency": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "normal"
+            ],
+            "title": "Urgency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "station_name",
+          "city",
+          "open_quota",
+          "hired_count",
+          "booked_count",
+          "quota_gap",
+          "fill_rate",
+          "urgency"
+        ],
+        "title": "StationQuotaGap"
+      },
+      "Task1ConfigExportResponse": {
+        "properties": {
+          "contract_version": {
+            "type": "string",
+            "title": "Contract Version",
+            "default": "v1"
+          },
+          "config_version": {
+            "type": "integer",
+            "title": "Config Version"
+          },
+          "published_at": {
+            "type": "string",
+            "title": "Published At"
+          },
+          "forbidden_llm_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Forbidden Llm Fields"
+          },
+          "collection_fields": {
+            "items": {
+              "$ref": "#/components/schemas/Task1FieldPolicy"
+            },
+            "type": "array",
+            "title": "Collection Fields"
+          },
+          "flow_nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FlowNodeConfig"
+            },
+            "type": "array",
+            "title": "Flow Nodes"
+          },
+          "policy_docs": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyDocConfig"
+            },
+            "type": "array",
+            "title": "Policy Docs"
+          },
+          "stations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Stations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config_version",
+          "published_at",
+          "forbidden_llm_fields",
+          "collection_fields",
+          "flow_nodes",
+          "policy_docs",
+          "stations"
+        ],
+        "title": "Task1ConfigExportResponse"
+      },
+      "Task1FieldPolicy": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "sensitivity_level": {
+            "type": "string",
+            "enum": [
+              "L1",
+              "L2",
+              "L3"
+            ],
+            "title": "Sensitivity Level"
+          },
+          "llm_visible": {
+            "type": "boolean",
+            "title": "Llm Visible"
+          },
+          "send_to_llm": {
+            "type": "boolean",
+            "title": "Send To Llm"
+          },
+          "llm_policy": {
+            "type": "string",
+            "enum": [
+              "ALLOW_SEND_TO_LLM",
+              "FORBID_SEND_TO_LLM"
+            ],
+            "title": "Llm Policy"
+          },
+          "retention_days": {
+            "type": "integer",
+            "title": "Retention Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "required",
+          "sensitivity_level",
+          "llm_visible",
+          "send_to_llm",
+          "llm_policy",
+          "retention_days"
+        ],
+        "title": "Task1FieldPolicy"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VaultDetokenizeRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 4,
+            "title": "Token"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "reason"
+        ],
+        "title": "VaultDetokenizeRequest"
+      },
+      "VaultDetokenizeResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "audit_id": {
+            "type": "string",
+            "title": "Audit Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "value",
+          "audit_id"
+        ],
+        "title": "VaultDetokenizeResponse"
+      },
+      "VaultTokenizeRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "name",
+              "phone",
+              "id_card",
+              "bank_card"
+            ],
+            "title": "Type"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "title": "VaultTokenizeRequest"
+      },
+      "VaultTokenizeResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "masked": {
+            "type": "string",
+            "title": "Masked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "masked"
+        ],
+        "title": "VaultTokenizeResponse"
+      }
+    }
+  }
+}
