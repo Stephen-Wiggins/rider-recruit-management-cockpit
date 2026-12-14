@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db import ConfigVersionRow, RecruitmentEventRow, utc_now_iso
+from app.db import ConfigPublishLockRow, ConfigVersionRow, RecruitmentEventRow, utc_now_iso
 from app.schemas import (
     CollectionFieldConfig,
     ConfigBundle,
@@ -334,6 +334,9 @@ def build_default_config_bundle() -> ConfigBundle:
 
 
 def ensure_initial_config(session: Session) -> None:
+    if session.get(ConfigPublishLockRow, 1) is None:
+        session.add(ConfigPublishLockRow(id=1, updated_at=utc_now_iso()))
+        session.commit()
     exists = session.scalar(select(func.count(ConfigVersionRow.version_no))) or 0
     if exists > 0:
         return

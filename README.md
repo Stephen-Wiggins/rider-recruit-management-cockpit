@@ -58,7 +58,7 @@ bash scripts/verify.sh
 ## 安全与生产配置说明
 
 - **员工接口鉴权（`app/auth.py` & `GET /api/v1/auth/me`）**：全部驾驶舱、导出与配置接口强制校验签名合法、未过期的 **HS256 Staff JWT** 与按接口 Scope（`cockpit:read` / `cockpit:export` / `config:read` / `config:write` / `config:approve` / `config:rollback` / `events:read` / `vault:detokenize`）；`APP_ENV=production` 下硬拒绝演示前缀令牌、默认密钥与 `/api/v1/auth/dev-token`，PC 前端自动切换至「员工 Bearer JWT 登录」弹窗并通过 `/api/v1/auth/me` 校验身份。
-- **并发发布保护（`app/config_service.py`）**：发布与回滚在事务内通过互斥锁 + PostgreSQL `SELECT ... FOR UPDATE` 串行化，强制校验草稿 `base_version == latest_version_no`；若期间已有新版本发布则返回 `409 STALE_BASE_VERSION`，需调用 `POST /api/v1/config/drafts/{id}/rebase` 基于最新版本重算差异并重新提交双人复核，杜绝旧草稿静默覆盖新配置。
+- **并发发布保护与三方合并变基（`app/config_service.py`）**：发布与回滚在事务开始即通过 PostgreSQL 事务级咨询锁 `pg_advisory_xact_lock` + 固定单例锁行 `config_publish_lock(id=1) FOR UPDATE` 跨进程串行化，再读取最新版本并校验 `base_version == latest_version_no`；基线落后直接返回 `409 STALE_BASE_VERSION`（版本与 Outbox 均不变）。前端「变基重算」（`POST /api/v1/config/drafts/{id}/rebase` 无正文）自动执行字段级三方合并（`base` / `latest` / `draft`），保留最新版上的无冲突改动；同字段冲突返回 `409 REBASE_CONFLICT` 提示人工处理。CI 在真实 PostgreSQL 16 上通过 `scripts/test_pg_concurrency.py` 验证双进程并发审批一成一报 `409`、Outbox 仅增 1 条。
 - **数据库降级策略（`app/db.py`）**：`docker-compose.yml` 与生产环境默认 `REQUIRE_POSTGRES=true`，PostgreSQL 初始化失败直接抛 `RuntimeError` 禁止静默降级；仅本地无库单元测试在输出明确 `WARNING` 后允许回退本地 SQLite。
 - **任务 1 通知边界**：配置发布与回滚均生成带 HMAC-SHA256 签名的 `config.published` / `config.rolled_back` Outbox 事件（`GET /api/v1/events/outbox`）及最新契约快照（`GET /api/v1/config/task1-export`），供任务 1 在集成联调时消费生效。
 

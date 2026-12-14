@@ -51,6 +51,13 @@ class ConfigVersionRow(Base):
     published_at: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
+class ConfigPublishLockRow(Base):
+    __tablename__ = "config_publish_lock"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    updated_at: Mapped[str] = mapped_column(String(32), nullable=False)
+
+
 class ConfigDraftRow(Base):
     __tablename__ = "config_drafts"
 

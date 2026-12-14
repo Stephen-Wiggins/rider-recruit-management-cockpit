@@ -7,11 +7,11 @@ import threading
 import uuid
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import ConfigDraftRow, ConfigVersionRow, OutboxEventRow, utc_now_iso
+from app.db import ConfigDraftRow, ConfigPublishLockRow, ConfigVersionRow, OutboxEventRow, utc_now_iso
 from app.schemas import (
     ConfigBundle,
     ConfigDraftResponse,
@@ -23,8 +23,128 @@ from app.schemas import (
     Task1FieldPolicy,
 )
 
-# Process-level mutex paired with PostgreSQL SELECT ... FOR UPDATE to serialize publish/rollback transactions
+# Process-level mutex paired with PostgreSQL transaction-scoped advisory + singleton lock row
 _PUBLISH_LOCK = threading.RLock()
+_PG_PUBLISH_ADVISORY_KEY = 18050001
+
+_BUNDLE_SECTIONS: list[tuple[str, str]] = [
+    ("collection_fields", "key"),
+    ("flow_nodes", "node_id"),
+    ("policy_docs", "doc_id"),
+    ("stations", "id"),
+    ("staff_accounts", "id"),
+]
+
+
+def _acquire_publish_lock(session: Session) -> None:
+    """Serialize publish & rollback across processes BEFORE reading latest ConfigVersionRow."""
+    if session.bind is not None and session.bind.dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _PG_PUBLISH_ADVISORY_KEY})
+        lock_row = session.scalar(
+            select(ConfigPublishLockRow).where(ConfigPublishLockRow.id == 1).with_for_update()
+        )
+        if lock_row is None:
+            session.add(ConfigPublishLockRow(id=1, updated_at=utc_now_iso()))
+            session.flush()
+        else:
+            lock_row.updated_at = utc_now_iso()
+
+
+def _three_way_merge_bundles(
+    base_bundle: ConfigBundle,
+    latest_bundle: ConfigBundle,
+    draft_bundle: ConfigBundle,
+) -> tuple[ConfigBundle, list[dict[str, Any]]]:
+    """Field-level 3-way merge preserving non-conflicting latest changes and flagging true conflicts."""
+    base_d = base_bundle.model_dump()
+    latest_d = latest_bundle.model_dump()
+    draft_d = draft_bundle.model_dump()
+
+    merged_d: dict[str, list[dict[str, Any]]] = {}
+    conflicts: list[dict[str, Any]] = []
+
+    for section, id_key in _BUNDLE_SECTIONS:
+        base_map = {str(x[id_key]): x for x in base_d.get(section, [])}
+        latest_list = latest_d.get(section, [])
+        latest_map = {str(x[id_key]): x for x in latest_list}
+        draft_list = draft_d.get(section, [])
+        draft_map = {str(x[id_key]): x for x in draft_list}
+
+        # Preserve ordering of latest items first, then any newly added draft items
+        ordered_ids: list[str] = [str(x[id_key]) for x in latest_list]
+        for x in draft_list:
+            k = str(x[id_key])
+            if k not in ordered_ids:
+                ordered_ids.append(k)
+
+        out_items: list[dict[str, Any]] = []
+        for item_id in ordered_ids:
+            b_item = base_map.get(item_id)
+            l_item = latest_map.get(item_id)
+            d_item = draft_map.get(item_id)
+
+            # Case 1: Item added in draft only
+            if b_item is None and l_item is None and d_item is not None:
+                out_items.append(d_item)
+                continue
+            # Case 2: Item added in latest only
+            if b_item is None and d_item is None and l_item is not None:
+                out_items.append(l_item)
+                continue
+            # Case 3: Item added in BOTH latest and draft
+            if b_item is None and l_item is not None and d_item is not None:
+                if l_item == d_item:
+                    out_items.append(l_item)
+                else:
+                    conflicts.append({"section": section, "item_id": item_id, "reason": "added_differently_in_both"})
+                continue
+            # Case 4: Item existed in base; check deletion
+            if l_item is None and d_item is None:
+                continue
+            if l_item is None and d_item is not None:
+                if d_item == b_item:
+                    continue  # Deleted in latest, untouched in draft -> keep deletion
+                conflicts.append({"section": section, "item_id": item_id, "reason": "deleted_in_latest_modified_in_draft"})
+                continue
+            if d_item is None and l_item is not None:
+                if l_item == b_item:
+                    continue  # Deleted in draft, untouched in latest -> apply deletion
+                conflicts.append({"section": section, "item_id": item_id, "reason": "modified_in_latest_deleted_in_draft"})
+                continue
+
+            # Case 5: Present in base, latest, and draft -> merge field-by-field
+            assert b_item is not None and l_item is not None and d_item is not None
+            if d_item == b_item:
+                out_items.append(l_item)  # Draft didn't touch this item -> keep latest!
+                continue
+            if l_item == b_item:
+                out_items.append(d_item)  # Latest didn't touch this item -> apply draft!
+                continue
+
+            merged_item: dict[str, Any] = {}
+            for fk in sorted(set(b_item) | set(l_item) | set(d_item)):
+                bv, lv, dv = b_item.get(fk), l_item.get(fk), d_item.get(fk)
+                if dv == bv:
+                    merged_item[fk] = lv
+                elif lv == bv or lv == dv:
+                    merged_item[fk] = dv
+                else:
+                    conflicts.append(
+                        {
+                            "section": section,
+                            "item_id": item_id,
+                            "field": fk,
+                            "base": bv,
+                            "latest": lv,
+                            "draft": dv,
+                        }
+                    )
+                    merged_item[fk] = lv
+            out_items.append(merged_item)
+
+        merged_d[section] = out_items
+
+    return ConfigBundle.model_validate(merged_d), conflicts
 
 
 class ConfigWorkflowError(Exception):
@@ -83,18 +203,16 @@ def compute_bundle_diff(old_bundle: ConfigBundle, new_bundle: ConfigBundle) -> l
     return diffs
 
 
-def get_latest_version_row(session: Session, for_update: bool = False) -> ConfigVersionRow:
+def get_latest_version_row(session: Session) -> ConfigVersionRow:
     stmt = select(ConfigVersionRow).order_by(desc(ConfigVersionRow.version_no)).limit(1)
-    if for_update and session.bind is not None and session.bind.dialect.name == "postgresql":
-        stmt = stmt.with_for_update()
     row = session.scalar(stmt)
     if row is None:
         raise ConfigWorkflowError(500, "CONFIG_NOT_INITIALIZED", "No published configuration version exists.")
     return row
 
 
-def get_active_bundle(session: Session, for_update: bool = False) -> tuple[ConfigVersionRow, ConfigBundle]:
-    row = get_latest_version_row(session, for_update=for_update)
+def get_active_bundle(session: Session) -> tuple[ConfigVersionRow, ConfigBundle]:
+    row = get_latest_version_row(session)
     return row, ConfigBundle.model_validate_json(row.bundle_json)
 
 
@@ -225,7 +343,7 @@ def submit_draft(session: Session, draft_id: str, actor: str) -> ConfigDraftResp
 
 
 def rebase_draft(session: Session, draft_id: str, actor: str, bundle: ConfigBundle | None = None) -> ConfigDraftResponse:
-    """Rebase a stale draft onto the latest published version, regenerate diff, and reset to draft for re-review."""
+    """Rebase a stale draft onto the latest published version using 3-way merge when bundle is omitted."""
     row = session.get(ConfigDraftRow, draft_id)
     if not row:
         raise ConfigWorkflowError(404, "DRAFT_NOT_FOUND", f"Draft {draft_id} not found.")
@@ -233,8 +351,25 @@ def rebase_draft(session: Session, draft_id: str, actor: str, bundle: ConfigBund
         raise ConfigWorkflowError(409, "DRAFT_INVALID_STATE", f"Published draft {draft_id} cannot be rebased.")
     if row.created_by != actor:
         raise ConfigWorkflowError(403, "DRAFT_OWNER_MISMATCH", "Only the draft creator can rebase this draft.")
+
     latest_row, latest_bundle = get_active_bundle(session)
-    target_bundle = bundle if bundle is not None else ConfigBundle.model_validate_json(row.bundle_json)
+    if bundle is not None:
+        target_bundle = bundle
+    else:
+        base_ver_row = session.get(ConfigVersionRow, row.base_version)
+        if base_ver_row is None:
+            raise ConfigWorkflowError(500, "BASE_VERSION_MISSING", f"Base version v{row.base_version} not found.")
+        base_bundle = ConfigBundle.model_validate_json(base_ver_row.bundle_json)
+        draft_bundle = ConfigBundle.model_validate_json(row.bundle_json)
+        target_bundle, conflicts = _three_way_merge_bundles(base_bundle, latest_bundle, draft_bundle)
+        if conflicts:
+            raise ConfigWorkflowError(
+                409,
+                "REBASE_CONFLICT",
+                f"Automatic 3-way rebase detected {len(conflicts)} conflicting change(s) against v{latest_row.version_no}; "
+                f"manual resolution required: {json.dumps(conflicts, ensure_ascii=False)}",
+            )
+
     refreshed_diff = compute_bundle_diff(latest_bundle, target_bundle)
     row.base_version = latest_row.version_no
     row.status = "draft"
@@ -254,6 +389,9 @@ def approve_and_publish_draft(
     comment: str,
 ) -> tuple[ConfigDraftResponse, ConfigVersionDetail]:
     with _PUBLISH_LOCK:
+        # Acquire cross-process PostgreSQL transaction lock BEFORE reading latest version or draft!
+        _acquire_publish_lock(session)
+
         row = session.get(ConfigDraftRow, draft_id)
         if not row:
             raise ConfigWorkflowError(404, "DRAFT_NOT_FOUND", f"Draft {draft_id} not found.")
@@ -271,8 +409,8 @@ def approve_and_publish_draft(
                 "Second-person review required: draft creator cannot approve or publish their own changes.",
             )
 
-        # Serialize publish transaction & enforce optimistic concurrency against latest published version!
-        latest_row, latest_bundle = get_active_bundle(session, for_update=True)
+        # Fresh read of latest published version under serialized cross-process lock
+        latest_row, latest_bundle = get_active_bundle(session)
         if row.base_version != latest_row.version_no:
             session.rollback()
             raise ConfigWorkflowError(
@@ -345,11 +483,12 @@ def rollback_to_version(
     reason: str = "One-click rollback",
 ) -> ConfigVersionDetail:
     with _PUBLISH_LOCK:
+        _acquire_publish_lock(session)
         target_row = session.get(ConfigVersionRow, target_version_no)
         if not target_row:
             raise ConfigWorkflowError(404, "VERSION_NOT_FOUND", f"Version v{target_version_no} not found.")
 
-        latest_row, latest_bundle = get_active_bundle(session, for_update=True)
+        latest_row, latest_bundle = get_active_bundle(session)
         target_bundle = ConfigBundle.model_validate_json(target_row.bundle_json)
         diff = compute_bundle_diff(latest_bundle, target_bundle)
         now = utc_now_iso()

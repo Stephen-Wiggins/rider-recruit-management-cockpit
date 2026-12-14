@@ -470,15 +470,10 @@ def test_ac4_stale_draft_rejected_with_409_without_mutating_version_or_outbox() 
     outbox_after = client.get("/api/v1/events/outbox", headers=REVIEWER_HEADERS).json()
     assert len(outbox_after) == len(outbox_before)
 
-    # Rebase B onto latest version -> resets to draft, regenerates diff, allows clean re-submit & approve
-    merged_b = json.loads(json.dumps(cur_after["bundle"]))
-    for node in merged_b["flow_nodes"]:
-        if node["node_id"] == "policy_kb_qa":
-            node["enabled"] = False
+    # Rebase B with EMPTY body (exact UI button path!) -> automatic 3-way merge preserves A's quota=88!
     rebased = client.post(
         f"/api/v1/config/drafts/{dr_b['draft_id']}/rebase",
         headers=EDITOR_HEADERS,
-        json=merged_b,
     )
     assert rebased.status_code == 200
     rb_data = rebased.json()
@@ -486,6 +481,43 @@ def test_ac4_stale_draft_rejected_with_409_without_mutating_version_or_outbox() 
     assert rb_data["status"] == "draft"
     assert len(rb_data["diff"]) == 1
     assert rb_data["diff"][0]["item_id"] == "policy_kb_qa"
+
+    # Re-submit & second-person approve rebased B -> BOTH A's quota (88) AND B's flow change survive!
+    assert client.post(f"/api/v1/config/drafts/{dr_b['draft_id']}/submit", headers=EDITOR_HEADERS).status_code == 200
+    pub_b = client.post(
+        f"/api/v1/config/drafts/{dr_b['draft_id']}/approve",
+        headers=REVIEWER_HEADERS,
+        json={"comment": "Approve rebased B"},
+    )
+    assert pub_b.status_code == 200
+    final_bundle = pub_b.json()["published_version"]["bundle"]
+    final_stations = {s["id"]: s["open_quota"] for s in final_bundle["stations"]}
+    final_nodes = {n["node_id"]: n["enabled"] for n in final_bundle["flow_nodes"]}
+    assert final_stations["st_cs_01"] == 88
+    assert final_nodes["policy_kb_qa"] is False
+
+    # Conflicting same-field edit (Draft C based on base_v also edits st_cs_01.open_quota to 99) -> 409 REBASE_CONFLICT!
+    bundle_c = json.loads(json.dumps(cur["bundle"]))
+    for st in bundle_c["stations"]:
+        if st["id"] == "st_cs_01":
+            st["open_quota"] = 99
+    dr_c = client.post(
+        "/api/v1/config/drafts",
+        headers=EDITOR_HEADERS,
+        json={"summary": "Draft C: conflicting st_cs_01 quota", "bundle": bundle_c},
+    ).json()
+    # Force base_version back to base_v to simulate concurrent same-field conflict against A's 88
+    with db.session() as s:
+        row_c = s.get(ConfigDraftRow, dr_c["draft_id"])
+        assert row_c is not None
+        row_c.base_version = base_v
+        s.commit()
+    conflict_resp = client.post(
+        f"/api/v1/config/drafts/{dr_c['draft_id']}/rebase",
+        headers=EDITOR_HEADERS,
+    )
+    assert conflict_resp.status_code == 409
+    assert conflict_resp.json()["code"] == "REBASE_CONFLICT"
 
 
 def test_auth_me_and_production_jwt_login_flow(monkeypatch: pytest.MonkeyPatch) -> None:

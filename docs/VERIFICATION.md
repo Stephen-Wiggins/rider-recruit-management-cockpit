@@ -30,7 +30,7 @@ bash scripts/verify.sh
     5. `test_ac6_watermarked_csv_and_xlsx_export_and_audit_log`：带水印 CSV 与 OOXML `.xlsx`（单元格 + `<headerFooter>` + 审计表）及 `export_audit_logs` SHA-256 核对；
     6. `test_staff_jwt_auth_scopes_prod_isolation_and_strict_postgres`：HS256 JWT 验签/过期/Scope 隔离、生产禁演示令牌与默认密钥、PostgreSQL 严格模式防静默降级；
     7. `test_vault_mock_and_spdx_license_checker`：共用契约 Vault Mock 与 SPDX 许可检查器单测；
-    8. `test_ac4_stale_draft_rejected_with_409_without_mutating_version_or_outbox`：双草稿并发修改同一基线时，后审旧草稿返回 `409 STALE_BASE_VERSION` 且版本与 Outbox 均不变，支持 `rebase` 重算差异后重审；
+    8. `test_ac4_stale_draft_rejected_with_409_without_mutating_version_or_outbox`：双草稿并发修改同一基线时，后审旧草稿返回 `409 STALE_BASE_VERSION` 且版本与 Outbox 均不变；无正文 `rebase` 自动三方合并保留双方无冲突改动至最终发布，同字段冲突返回 `409 REBASE_CONFLICT`；
     9. `test_auth_me_and_production_jwt_login_flow`：验证 `/api/v1/auth/me` 与 `APP_ENV=production` 下禁用 `dev-token` 后使用签名 HS256 Bearer JWT 正常认证并读取驾驶舱数据。
 
 ### 2.2 12,000 条合成事件生成与独立 SQL 核对（AC1）

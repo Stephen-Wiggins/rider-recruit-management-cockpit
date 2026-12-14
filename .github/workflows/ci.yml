@@ -69,6 +69,10 @@ jobs:
           docker compose exec -T cockpit-api python scripts/reconcile_sql.py \
             --database-url "postgresql+pg8000://rider:rider_demo_pass@postgres:5432/rider_cockpit" \
             --api-base-url "http://127.0.0.1:8000"
+      - name: Run dual-process PostgreSQL concurrency test (1 winner, 1 x 409 STALE_BASE_VERSION, +1 Outbox)
+        run: |
+          docker compose exec -T cockpit-api python scripts/test_pg_concurrency.py \
+            --database-url "postgresql+pg8000://rider:rider_demo_pass@postgres:5432/rider_cockpit"
       - name: Run live curl smoke test (filters, Task 1 JSON contract, watermarked CSV & XLSX)
         run: bash scripts/curl_smoke.sh
       - name: Tear down Docker Compose
