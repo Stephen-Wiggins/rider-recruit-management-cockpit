@@ -46,6 +46,7 @@ import {
   approveDraftApi,
   createDraftApi,
   downloadExport,
+  fetchAuthMe,
   fetchConfigDiff,
   fetchConfigVersions,
   fetchCurrentConfig,
@@ -55,6 +56,7 @@ import {
   fetchFilters,
   fetchOverview,
   fetchTask1Export,
+  rebaseDraftApi,
   rollbackVersionApi,
   submitDraftApi,
 } from "./api";
@@ -114,7 +116,10 @@ function ConcurrencyChart({ data }: { data: CockpitOverview["concurrency"] }) {
 export default function App() {
   const [persona, setPersona] = useState<PersonaKey>("ops_admin");
   const [token, setToken] = useState<string>("");
-  const [roleLabel, setRoleLabel] = useState<string>("admin");
+  const [roleLabel, setRoleLabel] = useState<string>("未登录");
+  const [devAuthAvailable, setDevAuthAvailable] = useState<boolean>(true);
+  const [jwtModalOpen, setJwtModalOpen] = useState<boolean>(false);
+  const [manualJwtInput, setManualJwtInput] = useState<string>("");
 
   const [filterOpts, setFilterOpts] = useState<FilterOptions | null>(null);
   const [channel, setChannel] = useState<string | undefined>();
@@ -138,20 +143,49 @@ export default function App() {
   const [task1Json, setTask1Json] = useState<Record<string, unknown> | null>(null);
   const [diffModal, setDiffModal] = useState<{ title: string; data: unknown } | null>(null);
 
+  const loginWithJwt = useCallback(async (rawJwt: string) => {
+    const cleaned = rawJwt.trim().replace(/^Bearer\s+/i, "");
+    if (!cleaned) {
+      message.warning("请输入有效的员工 HS256 Bearer JWT");
+      return;
+    }
+    try {
+      const me = await fetchAuthMe(cleaned);
+      sessionStorage.setItem("cockpit_staff_jwt", cleaned);
+      setToken(cleaned);
+      setRoleLabel(`${me.sub} (${me.role})`);
+      setDevAuthAvailable(me.app_env !== "production");
+      setJwtModalOpen(false);
+      setManualJwtInput("");
+      message.success(`已通过员工 JWT 登录：${me.sub} (${me.role})`);
+    } catch (e) {
+      message.error(`JWT 验证失败: ${(e as Error).message}`);
+    }
+  }, []);
+
   const loginPersona = useCallback(async (p: PersonaKey) => {
     try {
       const res = await fetchDevToken(p);
+      sessionStorage.removeItem("cockpit_staff_jwt");
       setPersona(p);
       setToken(res.access_token);
       setRoleLabel(`${res.sub} (${res.role})`);
-    } catch (e) {
-      message.error(`切换角色失败: ${(e as Error).message}`);
+      setDevAuthAvailable(true);
+    } catch {
+      // Production environment disables /api/v1/auth/dev-token -> switch cleanly to production Bearer JWT login!
+      setDevAuthAvailable(false);
+      setJwtModalOpen(true);
     }
   }, []);
 
   useEffect(() => {
-    void loginPersona("ops_admin");
-  }, [loginPersona]);
+    const saved = sessionStorage.getItem("cockpit_staff_jwt");
+    if (saved) {
+      void loginWithJwt(saved);
+    } else {
+      void loginPersona("ops_admin");
+    }
+  }, [loginPersona, loginWithJwt]);
 
   const loadCockpit = useCallback(async () => {
     if (!token) return;
@@ -258,6 +292,16 @@ export default function App() {
     }
   };
 
+  const handleRebaseDraft = async (draftId: string) => {
+    try {
+      await rebaseDraftApi(token, draftId);
+      message.success(`草稿 ${draftId} 已基于最新版本重新生成 Diff 并退回草稿态，请复核后重新提交`);
+      await loadConfig();
+    } catch (e) {
+      message.error(`变基失败: ${(e as Error).message}`);
+    }
+  };
+
   const handleRollback = async (versionNo: number) => {
     try {
       await rollbackVersionApi(token, versionNo, `一键回滚至 v${versionNo}`);
@@ -291,19 +335,28 @@ export default function App() {
           </Tag>
         </div>
         <Space>
-          <Text style={{ color: "#cbd5e1", fontSize: 12 }}>当前 JWT 身份：</Text>
-          <Select<PersonaKey>
-            value={persona}
-            onChange={(val) => void loginPersona(val)}
-            style={{ width: 210 }}
-            size="small"
-            options={[
-              { value: "ops_admin", label: "ops_admin（总控管理员）" },
-              { value: "cfg_editor_1", label: "cfg_editor_1（配置编辑A）" },
-              { value: "cfg_reviewer_2", label: "cfg_reviewer_2（复核主管B）" },
-              { value: "data_analyst", label: "data_analyst（数据分析师）" },
-            ]}
-          />
+          {devAuthAvailable ? (
+            <>
+              <Text style={{ color: "#cbd5e1", fontSize: 12 }}>演示 JWT 角色：</Text>
+              <Select<PersonaKey>
+                value={persona}
+                onChange={(val) => void loginPersona(val)}
+                style={{ width: 200 }}
+                size="small"
+                options={[
+                  { value: "ops_admin", label: "ops_admin（总控管理员）" },
+                  { value: "cfg_editor_1", label: "cfg_editor_1（配置编辑A）" },
+                  { value: "cfg_reviewer_2", label: "cfg_reviewer_2（复核主管B）" },
+                  { value: "data_analyst", label: "data_analyst（数据分析师）" },
+                ]}
+              />
+            </>
+          ) : (
+            <Tag color="gold">生产 JWT 模式</Tag>
+          )}
+          <Button size="small" onClick={() => setJwtModalOpen(true)}>
+            JWT 登录
+          </Button>
           <Tag color="blue">{roleLabel}</Tag>
         </Space>
       </Header>
@@ -850,46 +903,67 @@ export default function App() {
                             { title: "提交人", dataIndex: "created_by", width: 110 },
                             { title: "变更摘要", dataIndex: "summary" },
                             {
-                              title: "状态",
+                              title: "状态 / 基线",
                               dataIndex: "status",
-                              width: 100,
-                              render: (st: string) => (
-                                <Badge
-                                  status={
-                                    st === "published" ? "success" : st === "pending_review" ? "processing" : "default"
-                                  }
-                                  text={st}
-                                />
-                              ),
+                              width: 150,
+                              render: (st: string, rec) => {
+                                const stale =
+                                  st === "pending_review" &&
+                                  activeConfig !== null &&
+                                  rec.base_version !== activeConfig.version_no;
+                                return (
+                                  <Space size={4}>
+                                    <Badge
+                                      status={
+                                        st === "published" ? "success" : st === "pending_review" ? "processing" : "default"
+                                      }
+                                      text={st}
+                                    />
+                                    {stale && <Tag color="red">过期 v{rec.base_version}</Tag>}
+                                  </Space>
+                                );
+                              },
                             },
                             {
                               title: "操作",
-                              width: 150,
-                              render: (_, rec) => (
-                                <Space>
-                                  <Button
-                                    size="small"
-                                    onClick={() =>
-                                      setDiffModal({
-                                        title: `草稿 ${rec.draft_id} 变更明细（基于 v${rec.base_version}）`,
-                                        data: rec.diff,
-                                      })
-                                    }
-                                  >
-                                    Diff
-                                  </Button>
-                                  {rec.status === "pending_review" && (
+                              width: 185,
+                              render: (_, rec) => {
+                                const stale =
+                                  rec.status === "pending_review" &&
+                                  activeConfig !== null &&
+                                  rec.base_version !== activeConfig.version_no;
+                                return (
+                                  <Space>
                                     <Button
                                       size="small"
-                                      type="primary"
-                                      icon={<CheckCircleOutlined />}
-                                      onClick={() => void handleApproveDraft(rec.draft_id)}
+                                      onClick={() =>
+                                        setDiffModal({
+                                          title: `草稿 ${rec.draft_id} 变更明细（基于 v${rec.base_version}）`,
+                                          data: rec.diff,
+                                        })
+                                      }
                                     >
-                                      复核发布
+                                      Diff
                                     </Button>
-                                  )}
-                                </Space>
-                              ),
+                                    {stale ? (
+                                      <Button size="small" danger onClick={() => void handleRebaseDraft(rec.draft_id)}>
+                                        变基重算
+                                      </Button>
+                                    ) : (
+                                      rec.status === "pending_review" && (
+                                        <Button
+                                          size="small"
+                                          type="primary"
+                                          icon={<CheckCircleOutlined />}
+                                          onClick={() => void handleApproveDraft(rec.draft_id)}
+                                        >
+                                          复核发布
+                                        </Button>
+                                      )
+                                    )}
+                                  </Space>
+                                );
+                              },
                             },
                           ]}
                         />
@@ -987,6 +1061,28 @@ export default function App() {
         width={720}
       >
         <pre className="json-box">{JSON.stringify(diffModal?.data, null, 2)}</pre>
+      </Modal>
+
+      <Modal
+        title="员工 Bearer JWT 登录（生产 / 企业 SSO 令牌接入）"
+        open={jwtModalOpen}
+        onCancel={() => setJwtModalOpen(false)}
+        onOk={() => void loginWithJwt(manualJwtInput)}
+        okText="验证并登录"
+        cancelText="取消"
+      >
+        <Space direction="vertical" style={{ width: "100%" }}>
+          <Text type="secondary">
+            生产环境（APP_ENV=production）已禁用演示令牌接口，请粘贴由任务 5 权限中心签发的员工 HS256 Bearer JWT，前端将调用{" "}
+            <code>GET /api/v1/auth/me</code> 校验身份与权限 Scope。
+          </Text>
+          <Input.TextArea
+            rows={4}
+            placeholder="粘贴 eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            value={manualJwtInput}
+            onChange={(e) => setManualJwtInput(e.target.value)}
+          />
+        </Space>
       </Modal>
     </Layout>
   );

@@ -24,6 +24,7 @@ from app.config_service import (
     list_drafts,
     list_outbox_events,
     list_versions,
+    rebase_draft,
     reject_draft,
     rollback_to_version,
     submit_draft,
@@ -33,6 +34,7 @@ from app.exporter import export_cockpit_report, list_export_audits
 from app.metrics import get_cockpit_overview, query_filter_options
 from app.schemas import (
     CockpitOverviewResponse,
+    ConfigBundle,
     ConfigDraftResponse,
     ConfigVersionDetail,
     ConfigVersionSummary,
@@ -155,6 +157,19 @@ def healthz() -> dict[str, Any]:
         "redis_enabled": db.redis_enabled,
         "total_events": int(total_events),
         "active_config_version": latest_ver,
+    }
+
+
+@app.get("/api/v1/auth/me", tags=["auth"])
+def auth_me(authorization: str | None = Header(default=None, alias="Authorization")) -> dict[str, Any]:
+    """Verify any Staff Bearer JWT (dev or production) and return authenticated principal claims."""
+    principal = authenticate_staff_authorization(authorization=authorization, required_scope=None, cfg=settings)
+    return {
+        "sub": principal.sub,
+        "role": principal.role,
+        "scopes": list(principal.scopes),
+        "auth_mode": principal.auth_mode,
+        "app_env": settings.app_env,
     }
 
 
@@ -327,6 +342,16 @@ def submit_config_draft(
 ) -> ConfigDraftResponse:
     with db.session() as session:
         return submit_draft(session, draft_id, actor=principal.sub)
+
+
+@app.post("/api/v1/config/drafts/{draft_id}/rebase", response_model=ConfigDraftResponse, tags=["config"])
+def rebase_config_draft(
+    draft_id: str,
+    bundle: ConfigBundle | None = None,
+    principal: StaffPrincipal = Depends(require_staff_scope("config:write")),
+) -> ConfigDraftResponse:
+    with db.session() as session:
+        return rebase_draft(session, draft_id, actor=principal.sub, bundle=bundle)
 
 
 @app.post("/api/v1/config/drafts/{draft_id}/approve", tags=["config"])

@@ -57,8 +57,10 @@ bash scripts/verify.sh
 
 ## 安全与生产配置说明
 
-- **员工接口鉴权（`app/auth.py`）**：全部驾驶舱、导出与配置接口强制校验签名合法、未过期的 **HS256 Staff JWT** 与按接口 Scope（`cockpit:read` / `cockpit:export` / `config:read` / `config:write` / `config:approve` / `config:rollback` / `events:read` / `vault:detokenize`）；`APP_ENV=production` 下硬拒绝演示前缀令牌、默认密钥与 `/api/v1/auth/dev-token`。
+- **员工接口鉴权（`app/auth.py` & `GET /api/v1/auth/me`）**：全部驾驶舱、导出与配置接口强制校验签名合法、未过期的 **HS256 Staff JWT** 与按接口 Scope（`cockpit:read` / `cockpit:export` / `config:read` / `config:write` / `config:approve` / `config:rollback` / `events:read` / `vault:detokenize`）；`APP_ENV=production` 下硬拒绝演示前缀令牌、默认密钥与 `/api/v1/auth/dev-token`，PC 前端自动切换至「员工 Bearer JWT 登录」弹窗并通过 `/api/v1/auth/me` 校验身份。
+- **并发发布保护（`app/config_service.py`）**：发布与回滚在事务内通过互斥锁 + PostgreSQL `SELECT ... FOR UPDATE` 串行化，强制校验草稿 `base_version == latest_version_no`；若期间已有新版本发布则返回 `409 STALE_BASE_VERSION`，需调用 `POST /api/v1/config/drafts/{id}/rebase` 基于最新版本重算差异并重新提交双人复核，杜绝旧草稿静默覆盖新配置。
 - **数据库降级策略（`app/db.py`）**：`docker-compose.yml` 与生产环境默认 `REQUIRE_POSTGRES=true`，PostgreSQL 初始化失败直接抛 `RuntimeError` 禁止静默降级；仅本地无库单元测试在输出明确 `WARNING` 后允许回退本地 SQLite。
+- **任务 1 通知边界**：配置发布与回滚均生成带 HMAC-SHA256 签名的 `config.published` / `config.rolled_back` Outbox 事件（`GET /api/v1/events/outbox`）及最新契约快照（`GET /api/v1/config/task1-export`），供任务 1 在集成联调时消费生效。
 
 ## 验收标准（AC0–AC7）逐条对应
 
@@ -68,7 +70,7 @@ bash scripts/verify.sh
 | **AC1 ≥1 万条事件与 SQL 核对一致** | `scripts/generate_events.py` 生成 **12,000 条**合成事件；`scripts/reconcile_sql.py` 独立执行原生 SQL（含 ANSI 窗口函数精确 P95）在全量及城市/渠道/站点+日期筛选下与 API **15/15 字段完全一致**（CI 在真实 PostgreSQL 16 实时复跑通过） |
 | **AC2 聚合接口零 PII** | `app/metrics.py` 仅输出聚合字段并内置 `scan_payload_for_pii` 响应体守卫；`test_ac2_*` 扫描 14 组筛选组合响应体，确认 0 个人信息键、0 原始/掩码手机号/身份证/银行卡 |
 | **AC3 五大模块四维筛选** | 漏斗、渠道效果、站点名额缺口、会话并发曲线（含设计容量线）、AI 质检摘要均支持按 `channel` / `city` / `station_id` / `date_from..date_to` 实时联动筛选 |
-| **AC4 双人复核、差异与一键回滚** | `test_ac4_and_ac5_*` 验证草稿→提交→第二人复核发布（同人自批硬拦截 `403 SAME_PERSON_APPROVAL_FORBIDDEN`）、`/api/v1/config/diff` 差异对比、`/api/v1/config/versions/{v}/rollback` 一键回滚及 HMAC-SHA256 签名 Outbox 通知任务 1 |
-| **AC5 大模型不可见字段契约** | `GET /api/v1/config/task1-export` 与 Outbox 通知中，所有 `llm_visible=false` 字段显式标记 `send_to_llm: false`、`llm_policy: "FORBID_SEND_TO_LLM"` 并列入 `forbidden_llm_fields` |
+| **AC4 双人复核、差异与一键回滚** | `test_ac4_and_ac5_*` 与 `test_ac4_stale_draft_*` 验证草稿→提交→第二人复核发布（同人审批返回 `403 SAME_PERSON_APPROVAL_FORBIDDEN`、过期基线返回 `409 STALE_BASE_VERSION` 不改版本与 Outbox，支持 `rebase` 重算差异）、`/api/v1/config/diff` 差异对比、`/api/v1/config/versions/{v}/rollback` 一键回滚及 HMAC-SHA256 签名 Outbox 事件 |
+| **AC5 大模型不可见字段契约** | `GET /api/v1/config/task1-export` 与签名 Outbox 事件中，所有 `llm_visible=false` 字段显式标记 `send_to_llm: false`、`llm_policy: "FORBID_SEND_TO_LLM"` 并列入 `forbidden_llm_fields` |
 | **AC6 带水印 CSV/Excel 导出与留痕** | `POST /api/v1/cockpit/export` 支持 UTF-8 BOM CSV 与标准 OOXML `.xlsx`（含单元格水印横幅、页眉页脚水印及 `Watermark_Audit` 工作表），同步写入 `export_audit_logs`（含 SHA-256 与水印原文） |
-| **AC7 一条命令全绿与验证记录** | `bash scripts/verify.sh` 全绿（`ruff` 0 违规、`pytest` 7/7 通过、覆盖率 91%、12k SQL 核对一致、Python+NPM 生产依赖 0 许可违规、OpenAPI 同步、React+AntD 构建成功），详见 [`docs/VERIFICATION.md`](docs/VERIFICATION.md) |
+| **AC7 一条命令全绿与验证记录** | `bash scripts/verify.sh` 全绿（`ruff` 0 违规、`pytest` 9/9 通过、覆盖率 ≥91%、12k SQL 核对一致、Python+NPM 生产依赖 0 许可违规、OpenAPI 同步、React+AntD 构建成功），详见 [`docs/VERIFICATION.md`](docs/VERIFICATION.md) |

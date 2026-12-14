@@ -411,3 +411,113 @@ def test_vault_mock_and_spdx_license_checker(tmp_path: Path) -> None:
     fake.write_text('[project]\nname="x"\ndependencies=["missing-pkg-xyz>=1.0"]\n', encoding="utf-8")
     viols = lic_mod.check_python_packages(min_count=1, prod_pyproject=fake, all_installed=False)
     assert any("missing-pkg-xyz" in v for v in viols)
+
+
+def test_ac4_stale_draft_rejected_with_409_without_mutating_version_or_outbox() -> None:
+    cur = client.get("/api/v1/config/current", headers=EDITOR_HEADERS).json()
+    base_v = cur["version_no"]
+    bundle_a = json.loads(json.dumps(cur["bundle"]))
+    bundle_b = json.loads(json.dumps(cur["bundle"]))
+
+    # Draft A raises st_cs_01 quota; Draft B disables a non-critical flow node — BOTH based on base_v
+    for st in bundle_a["stations"]:
+        if st["id"] == "st_cs_01":
+            st["open_quota"] = 88
+    for node in bundle_b["flow_nodes"]:
+        if node["node_id"] == "policy_kb_qa":
+            node["enabled"] = False
+
+    dr_a = client.post(
+        "/api/v1/config/drafts",
+        headers=EDITOR_HEADERS,
+        json={"summary": "Draft A: raise st_cs_01 quota to 88", "bundle": bundle_a},
+    ).json()
+    dr_b = client.post(
+        "/api/v1/config/drafts",
+        headers=EDITOR_HEADERS,
+        json={"summary": "Draft B: toggle policy_kb_qa", "bundle": bundle_b},
+    ).json()
+    assert dr_a["base_version"] == base_v and dr_b["base_version"] == base_v
+
+    assert client.post(f"/api/v1/config/drafts/{dr_a['draft_id']}/submit", headers=EDITOR_HEADERS).status_code == 200
+    assert client.post(f"/api/v1/config/drafts/{dr_b['draft_id']}/submit", headers=EDITOR_HEADERS).status_code == 200
+
+    # Approve A first -> publishes base_v + 1
+    pub_a = client.post(
+        f"/api/v1/config/drafts/{dr_a['draft_id']}/approve",
+        headers=REVIEWER_HEADERS,
+        json={"comment": "Approve A"},
+    )
+    assert pub_a.status_code == 200
+    ver_after_a = pub_a.json()["published_version"]["version_no"]
+    assert ver_after_a == base_v + 1
+    outbox_before = client.get("/api/v1/events/outbox", headers=REVIEWER_HEADERS).json()
+
+    # Now approving stale Draft B MUST fail with 409 STALE_BASE_VERSION without overwriting A or emitting Outbox!
+    stale_resp = client.post(
+        f"/api/v1/config/drafts/{dr_b['draft_id']}/approve",
+        headers=REVIEWER_HEADERS,
+        json={"comment": "Attempt stale approve B"},
+    )
+    assert stale_resp.status_code == 409
+    assert stale_resp.json()["code"] == "STALE_BASE_VERSION"
+
+    # Active version, A's quota change, and Outbox events are completely untouched!
+    cur_after = client.get("/api/v1/config/current", headers=ADMIN_HEADERS).json()
+    assert cur_after["version_no"] == ver_after_a
+    st_map = {s["id"]: s["open_quota"] for s in cur_after["bundle"]["stations"]}
+    assert st_map["st_cs_01"] == 88
+    outbox_after = client.get("/api/v1/events/outbox", headers=REVIEWER_HEADERS).json()
+    assert len(outbox_after) == len(outbox_before)
+
+    # Rebase B onto latest version -> resets to draft, regenerates diff, allows clean re-submit & approve
+    merged_b = json.loads(json.dumps(cur_after["bundle"]))
+    for node in merged_b["flow_nodes"]:
+        if node["node_id"] == "policy_kb_qa":
+            node["enabled"] = False
+    rebased = client.post(
+        f"/api/v1/config/drafts/{dr_b['draft_id']}/rebase",
+        headers=EDITOR_HEADERS,
+        json=merged_b,
+    )
+    assert rebased.status_code == 200
+    rb_data = rebased.json()
+    assert rb_data["base_version"] == ver_after_a
+    assert rb_data["status"] == "draft"
+    assert len(rb_data["diff"]) == 1
+    assert rb_data["diff"][0]["item_id"] == "policy_kb_qa"
+
+
+def test_auth_me_and_production_jwt_login_flow(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main_mod
+
+    # 1. Valid JWT works on /api/v1/auth/me; missing token returns 401
+    assert client.get("/api/v1/auth/me").status_code == 401
+    me = client.get("/api/v1/auth/me", headers=REVIEWER_HEADERS)
+    assert me.status_code == 200
+    assert me.json()["sub"] == "cfg_reviewer_2"
+    assert me.json()["role"] == "config_reviewer"
+
+    # 2. In APP_ENV=production: /api/v1/auth/dev-token returns 404, while signed production HS256 JWT works end-to-end!
+    prod_cfg = Settings(
+        app_env="production",
+        database_url=settings.database_url,
+        staff_jwt_secret="prod-rotated-secret-2026-cockpit",
+        allow_demo_staff_token=False,
+    )
+    monkeypatch.setattr(main_mod, "settings", prod_cfg)
+    assert client.post("/api/v1/auth/dev-token?persona=ops_admin").status_code == 404
+
+    prod_tok = mint_staff_jwt(
+        sub="prod_ops_01",
+        role="ops_manager",
+        scopes=["cockpit:read", "config:read"],
+        secret="prod-rotated-secret-2026-cockpit",
+    )
+    prod_headers = {"Authorization": f"Bearer {prod_tok}"}
+    prod_me = client.get("/api/v1/auth/me", headers=prod_headers)
+    assert prod_me.status_code == 200
+    assert prod_me.json()["sub"] == "prod_ops_01"
+    assert prod_me.json()["app_env"] == "production"
+    assert client.get("/api/v1/cockpit/overview", headers=prod_headers).status_code == 200
+

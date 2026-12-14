@@ -8,4 +8,5 @@ __pycache__/
 *.db
 web/node_modules/
 web/dist/
+*.tsbuildinfo
 .DS_Store

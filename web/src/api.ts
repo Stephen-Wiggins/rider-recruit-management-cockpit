@@ -212,6 +212,16 @@ async function reqJson<T>(url: string, token: string, init?: RequestInit): Promi
   return res.json() as Promise<T>;
 }
 
+export async function fetchAuthMe(token: string): Promise<{
+  sub: string;
+  role: string;
+  scopes: string[];
+  auth_mode: string;
+  app_env: string;
+}> {
+  return reqJson("/api/v1/auth/me", token);
+}
+
 export async function fetchDevToken(persona: PersonaKey): Promise<{
   sub: string;
   role: string;
@@ -290,6 +300,17 @@ export async function createDraftApi(token: string, summary: string, bundle: Con
 
 export async function submitDraftApi(token: string, draftId: string): Promise<ConfigDraft> {
   return reqJson(`/api/v1/config/drafts/${draftId}/submit`, token, { method: "POST" });
+}
+
+export async function rebaseDraftApi(
+  token: string,
+  draftId: string,
+  bundle?: ConfigBundle
+): Promise<ConfigDraft> {
+  return reqJson(`/api/v1/config/drafts/${draftId}/rebase`, token, {
+    method: "POST",
+    ...(bundle ? { body: JSON.stringify(bundle) } : {}),
+  });
 }
 
 export async function approveDraftApi(token: string, draftId: string, comment: string): Promise<unknown> {

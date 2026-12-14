@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import threading
 import uuid
 from typing import Any
 
@@ -21,6 +22,9 @@ from app.schemas import (
     Task1ConfigExportResponse,
     Task1FieldPolicy,
 )
+
+# Process-level mutex paired with PostgreSQL SELECT ... FOR UPDATE to serialize publish/rollback transactions
+_PUBLISH_LOCK = threading.RLock()
 
 
 class ConfigWorkflowError(Exception):
@@ -79,15 +83,18 @@ def compute_bundle_diff(old_bundle: ConfigBundle, new_bundle: ConfigBundle) -> l
     return diffs
 
 
-def get_latest_version_row(session: Session) -> ConfigVersionRow:
-    row = session.scalar(select(ConfigVersionRow).order_by(desc(ConfigVersionRow.version_no)).limit(1))
+def get_latest_version_row(session: Session, for_update: bool = False) -> ConfigVersionRow:
+    stmt = select(ConfigVersionRow).order_by(desc(ConfigVersionRow.version_no)).limit(1)
+    if for_update and session.bind is not None and session.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    row = session.scalar(stmt)
     if row is None:
         raise ConfigWorkflowError(500, "CONFIG_NOT_INITIALIZED", "No published configuration version exists.")
     return row
 
 
-def get_active_bundle(session: Session) -> tuple[ConfigVersionRow, ConfigBundle]:
-    row = get_latest_version_row(session)
+def get_active_bundle(session: Session, for_update: bool = False) -> tuple[ConfigVersionRow, ConfigBundle]:
+    row = get_latest_version_row(session, for_update=for_update)
     return row, ConfigBundle.model_validate_json(row.bundle_json)
 
 
@@ -203,7 +210,38 @@ def submit_draft(session: Session, draft_id: str, actor: str) -> ConfigDraftResp
         raise ConfigWorkflowError(409, "DRAFT_INVALID_STATE", f"Draft status is '{row.status}', cannot submit.")
     if row.created_by != actor:
         raise ConfigWorkflowError(403, "DRAFT_OWNER_MISMATCH", "Only the draft creator can submit this draft.")
+    latest_row = get_latest_version_row(session)
+    if row.base_version != latest_row.version_no:
+        raise ConfigWorkflowError(
+            409,
+            "STALE_BASE_VERSION",
+            f"Draft is based on v{row.base_version}, but current published version is v{latest_row.version_no}. "
+            "Rebase draft and review the refreshed diff before submitting.",
+        )
     row.status = "pending_review"
+    row.updated_at = utc_now_iso()
+    session.commit()
+    return _draft_to_schema(row)
+
+
+def rebase_draft(session: Session, draft_id: str, actor: str, bundle: ConfigBundle | None = None) -> ConfigDraftResponse:
+    """Rebase a stale draft onto the latest published version, regenerate diff, and reset to draft for re-review."""
+    row = session.get(ConfigDraftRow, draft_id)
+    if not row:
+        raise ConfigWorkflowError(404, "DRAFT_NOT_FOUND", f"Draft {draft_id} not found.")
+    if row.status not in ("draft", "pending_review", "rejected"):
+        raise ConfigWorkflowError(409, "DRAFT_INVALID_STATE", f"Published draft {draft_id} cannot be rebased.")
+    if row.created_by != actor:
+        raise ConfigWorkflowError(403, "DRAFT_OWNER_MISMATCH", "Only the draft creator can rebase this draft.")
+    latest_row, latest_bundle = get_active_bundle(session)
+    target_bundle = bundle if bundle is not None else ConfigBundle.model_validate_json(row.bundle_json)
+    refreshed_diff = compute_bundle_diff(latest_bundle, target_bundle)
+    row.base_version = latest_row.version_no
+    row.status = "draft"
+    row.reviewed_by = None
+    row.review_comment = None
+    row.bundle_json = json.dumps(target_bundle.model_dump(), ensure_ascii=False)
+    row.diff_json = json.dumps(refreshed_diff, ensure_ascii=False)
     row.updated_at = utc_now_iso()
     session.commit()
     return _draft_to_schema(row)
@@ -215,62 +253,73 @@ def approve_and_publish_draft(
     reviewer: str,
     comment: str,
 ) -> tuple[ConfigDraftResponse, ConfigVersionDetail]:
-    row = session.get(ConfigDraftRow, draft_id)
-    if not row:
-        raise ConfigWorkflowError(404, "DRAFT_NOT_FOUND", f"Draft {draft_id} not found.")
-    if row.status != "pending_review":
-        raise ConfigWorkflowError(
-            409,
-            "DRAFT_NOT_PENDING_REVIEW",
-            f"Draft must be submitted for review before approval (current status: {row.status}).",
+    with _PUBLISH_LOCK:
+        row = session.get(ConfigDraftRow, draft_id)
+        if not row:
+            raise ConfigWorkflowError(404, "DRAFT_NOT_FOUND", f"Draft {draft_id} not found.")
+        if row.status != "pending_review":
+            raise ConfigWorkflowError(
+                409,
+                "DRAFT_NOT_PENDING_REVIEW",
+                f"Draft must be submitted for review before approval (current status: {row.status}).",
+            )
+        # AC4 hard enforcement: second-person approval required!
+        if reviewer == row.created_by:
+            raise ConfigWorkflowError(
+                403,
+                "SAME_PERSON_APPROVAL_FORBIDDEN",
+                "Second-person review required: draft creator cannot approve or publish their own changes.",
+            )
+
+        # Serialize publish transaction & enforce optimistic concurrency against latest published version!
+        latest_row, latest_bundle = get_active_bundle(session, for_update=True)
+        if row.base_version != latest_row.version_no:
+            session.rollback()
+            raise ConfigWorkflowError(
+                409,
+                "STALE_BASE_VERSION",
+                f"Draft is based on v{row.base_version}, but current published version is v{latest_row.version_no}. "
+                "Please rebase against the latest version, inspect the regenerated diff, and re-submit for second-person review.",
+            )
+
+        new_bundle = ConfigBundle.model_validate_json(row.bundle_json)
+        final_diff = compute_bundle_diff(latest_bundle, new_bundle)
+        now = utc_now_iso()
+
+        new_ver = ConfigVersionRow(
+            version_no=latest_row.version_no + 1,
+            summary=row.summary,
+            created_by=row.created_by,
+            approved_by=reviewer,
+            rollback_from_version=None,
+            bundle_json=json.dumps(new_bundle.model_dump(), ensure_ascii=False),
+            diff_json=json.dumps(final_diff, ensure_ascii=False),
+            published_at=now,
         )
-    # AC4 hard enforcement: second-person approval required!
-    if reviewer == row.created_by:
-        raise ConfigWorkflowError(
-            403,
-            "SAME_PERSON_APPROVAL_FORBIDDEN",
-            "Second-person review required: draft creator cannot approve or publish their own changes.",
+        session.add(new_ver)
+
+        row.status = "published"
+        row.reviewed_by = reviewer
+        row.review_comment = comment
+        row.published_version = new_ver.version_no
+        row.diff_json = json.dumps(final_diff, ensure_ascii=False)
+        row.updated_at = now
+
+        _emit_task1_outbox(session, "config.published", new_ver)
+        session.commit()
+
+        ver_detail = ConfigVersionDetail(
+            version_no=new_ver.version_no,
+            summary=new_ver.summary,
+            created_by=new_ver.created_by,
+            approved_by=new_ver.approved_by,
+            rollback_from_version=new_ver.rollback_from_version,
+            published_at=new_ver.published_at,
+            diff_count=len(final_diff),
+            diff=final_diff,
+            bundle=new_bundle,
         )
-
-    latest_row, latest_bundle = get_active_bundle(session)
-    new_bundle = ConfigBundle.model_validate_json(row.bundle_json)
-    final_diff = compute_bundle_diff(latest_bundle, new_bundle)
-    now = utc_now_iso()
-
-    new_ver = ConfigVersionRow(
-        version_no=latest_row.version_no + 1,
-        summary=row.summary,
-        created_by=row.created_by,
-        approved_by=reviewer,
-        rollback_from_version=None,
-        bundle_json=json.dumps(new_bundle.model_dump(), ensure_ascii=False),
-        diff_json=json.dumps(final_diff, ensure_ascii=False),
-        published_at=now,
-    )
-    session.add(new_ver)
-
-    row.status = "published"
-    row.reviewed_by = reviewer
-    row.review_comment = comment
-    row.published_version = new_ver.version_no
-    row.diff_json = json.dumps(final_diff, ensure_ascii=False)
-    row.updated_at = now
-
-    _emit_task1_outbox(session, "config.published", new_ver)
-    session.commit()
-
-    ver_detail = ConfigVersionDetail(
-        version_no=new_ver.version_no,
-        summary=new_ver.summary,
-        created_by=new_ver.created_by,
-        approved_by=new_ver.approved_by,
-        rollback_from_version=new_ver.rollback_from_version,
-        published_at=new_ver.published_at,
-        diff_count=len(final_diff),
-        diff=final_diff,
-        bundle=new_bundle,
-    )
-    return _draft_to_schema(row), ver_detail
+        return _draft_to_schema(row), ver_detail
 
 
 def reject_draft(session: Session, draft_id: str, reviewer: str, comment: str) -> ConfigDraftResponse:
@@ -295,40 +344,41 @@ def rollback_to_version(
     actor: str,
     reason: str = "One-click rollback",
 ) -> ConfigVersionDetail:
-    target_row = session.get(ConfigVersionRow, target_version_no)
-    if not target_row:
-        raise ConfigWorkflowError(404, "VERSION_NOT_FOUND", f"Version v{target_version_no} not found.")
+    with _PUBLISH_LOCK:
+        target_row = session.get(ConfigVersionRow, target_version_no)
+        if not target_row:
+            raise ConfigWorkflowError(404, "VERSION_NOT_FOUND", f"Version v{target_version_no} not found.")
 
-    latest_row, latest_bundle = get_active_bundle(session)
-    target_bundle = ConfigBundle.model_validate_json(target_row.bundle_json)
-    diff = compute_bundle_diff(latest_bundle, target_bundle)
-    now = utc_now_iso()
+        latest_row, latest_bundle = get_active_bundle(session, for_update=True)
+        target_bundle = ConfigBundle.model_validate_json(target_row.bundle_json)
+        diff = compute_bundle_diff(latest_bundle, target_bundle)
+        now = utc_now_iso()
 
-    new_ver = ConfigVersionRow(
-        version_no=latest_row.version_no + 1,
-        summary=f"Rollback to v{target_version_no}: {reason}",
-        created_by=actor,
-        approved_by=actor,
-        rollback_from_version=target_version_no,
-        bundle_json=json.dumps(target_bundle.model_dump(), ensure_ascii=False),
-        diff_json=json.dumps(diff, ensure_ascii=False),
-        published_at=now,
-    )
-    session.add(new_ver)
-    _emit_task1_outbox(session, "config.rolled_back", new_ver)
-    session.commit()
+        new_ver = ConfigVersionRow(
+            version_no=latest_row.version_no + 1,
+            summary=f"Rollback to v{target_version_no}: {reason}",
+            created_by=actor,
+            approved_by=actor,
+            rollback_from_version=target_version_no,
+            bundle_json=json.dumps(target_bundle.model_dump(), ensure_ascii=False),
+            diff_json=json.dumps(diff, ensure_ascii=False),
+            published_at=now,
+        )
+        session.add(new_ver)
+        _emit_task1_outbox(session, "config.rolled_back", new_ver)
+        session.commit()
 
-    return ConfigVersionDetail(
-        version_no=new_ver.version_no,
-        summary=new_ver.summary,
-        created_by=new_ver.created_by,
-        approved_by=new_ver.approved_by,
-        rollback_from_version=new_ver.rollback_from_version,
-        published_at=new_ver.published_at,
-        diff_count=len(diff),
-        diff=diff,
-        bundle=target_bundle,
-    )
+        return ConfigVersionDetail(
+            version_no=new_ver.version_no,
+            summary=new_ver.summary,
+            created_by=new_ver.created_by,
+            approved_by=new_ver.approved_by,
+            rollback_from_version=new_ver.rollback_from_version,
+            published_at=new_ver.published_at,
+            diff_count=len(diff),
+            diff=diff,
+            bundle=target_bundle,
+        )
 
 
 def list_drafts(session: Session) -> list[ConfigDraftResponse]:
